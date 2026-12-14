@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>揪團排時間</title>
+<meta name="description" content="放進你的行事曆，只分享你願意給的那一層，幫大家找出最少人要調整的時間。">
+<meta property="og:title" content="揪團排時間">
+<meta property="og:description" content="點開填你的時間，幫大家找出最少人要調整的時段。">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f6f5c'/%3E%3Cpath d='M9 12h14M9 17h14M9 22h8' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+/* Layout: 上方標題與分享；下方左「週曆格」右「推薦＋成員＋我的」側欄；手機改成單欄、我的時間在前 */
+:root{
+  --bg:#f3f5f4; --surface:#ffffff; --sunk:#e8ecea; --line:#d3dad7; --fg:#18201d; --muted:#5d6b66;
+  --accent:#1f6f5c; --accent-ink:#ffffff; --heat:#1f8a6d;
+  --free:#2e9d6f; --flex:#d99a1e; --fixed:#c8453a; --busy:#7d7f86;
+  /* 只用裝置內建字體：不向第三方載入任何東西 */
+  --display:"Songti TC", "Noto Serif TC", "Noto Serif CJK TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  --body:"PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", "Microsoft JhengHei", system-ui, sans-serif;
+  --mono:ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#121715; --surface:#1a211e; --sunk:#232c28; --line:#33403b; --fg:#e4ebe8; --muted:#97a6a0;
+  --accent:#5cc4a6; --accent-ink:#0d1714; --heat:#43b893;
+  --free:#4cc28f; --flex:#e8b54a; --fixed:#e2685c; --busy:#9a9ca4; color-scheme:dark }}
+
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0; background:var(--bg); color:var(--fg); font-family:var(--body); font-size:15px; line-height:1.55;
+  padding-left:max(16px, env(safe-area-inset-left, 0px)); padding-right:max(16px, env(safe-area-inset-right, 0px));
+  padding-top:calc(20px + env(safe-area-inset-top, 0px)); padding-bottom:calc(48px + env(safe-area-inset-bottom, 0px))}
+.wrap{max-width:1240px; margin:0 auto; display:flex; flex-direction:column; gap:18px}
+.wrap.narrow{max-width:760px}
+h1,h2,h3{margin:0; text-wrap:balance}
+h1{font-family:var(--display); font-weight:900; font-size:clamp(26px,4vw,36px); letter-spacing:.02em; overflow-wrap:anywhere}
+h2{font-size:16px; font-weight:700}
+h3{font-size:14px; font-weight:700}
+p{margin:0}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.mono{font-family:var(--mono); font-variant-numeric:tabular-nums}
+button,input,select,textarea{font:inherit; color:inherit}
+button{cursor:pointer}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+
+/* header */
+.top{display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:12px}
+.top .sub{color:var(--muted); font-size:14px}
+.actions{display:flex; flex-wrap:wrap; gap:6px; align-items:center}
+.steps{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px}
+.step{background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:10px 12px; display:flex; gap:10px; align-items:flex-start; min-width:0}
+.step b{font-family:var(--mono); font-size:12px; color:var(--accent); border:1px solid var(--accent); border-radius:99px; width:22px; height:22px; display:grid; place-items:center; flex:none}
+.step p{font-size:13px}
+@media (max-width:720px){.steps{grid-template-columns:1fr}}
+
+/* notices */
+.notice{border:1px solid var(--line); border-left:4px solid var(--flex); background:var(--surface); border-radius:8px; padding:9px 12px; font-size:13px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between}
+.notice.good{border-left-color:var(--free)}
+.notice.bad{border-left-color:var(--fixed)}
+
+/* forms */
+.settings{display:flex; flex-wrap:wrap; gap:10px 16px; align-items:flex-end}
+.field{display:flex; flex-direction:column; gap:3px; min-width:0}
+.field label{font-size:12px; color:var(--muted); letter-spacing:.04em}
+.field input,.field select{background:var(--bg); border:1px solid var(--line); border-radius:7px; padding:7px 9px; min-width:0}
+.field.wide{flex:1 1 220px}
+.field.wide input{width:100%; font-weight:700}
+
+/* main grid */
+.main{display:grid; grid-template-columns:minmax(0,1fr) 380px; gap:18px; align-items:start}
+@media (max-width:980px){.main{grid-template-columns:minmax(0,1fr)} .side{display:contents} #me-panel{order:1} #cal-panel{order:2} .side>.panel:not(#me-panel){order:3}}
+.panel{background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:14px; display:flex; flex-direction:column; gap:10px; min-width:0}
+.side{display:flex; flex-direction:column; gap:14px; min-width:0}
+
+/* toolbar */
+.bar{display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between}
+.seg{display:inline-flex; flex-wrap:wrap; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:var(--bg)}
+.seg button{border:0; background:transparent; padding:6px 11px; font-size:13px}
+.seg button[aria-pressed=true]{background:var(--accent); color:var(--accent-ink); font-weight:700}
+.btn{border:1px solid var(--line); background:var(--bg); border-radius:8px; padding:7px 12px; font-size:13px; text-decoration:none; color:var(--fg); display:inline-block; text-align:center}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent); color:var(--accent-ink); border-color:var(--accent); font-weight:700}
+.btn.big{padding:10px 16px; font-size:15px}
+.btn.ghost{background:transparent}
+.btn:disabled{opacity:.5; cursor:not-allowed}
+
+/* calendar */
+.calwrap{overflow-x:auto; border:1px solid var(--line); border-radius:10px; background:var(--bg)}
+table.cal.painting-on{touch-action:none}
+table.cal{border-collapse:separate; border-spacing:0; width:100%; min-width:0; table-layout:fixed; user-select:none; -webkit-user-select:none; touch-action:pan-y}
+.cal th{font-size:12px; font-weight:500; color:var(--muted); padding:6px 2px; background:var(--surface); border-bottom:1px solid var(--line)}
+.cal th .d{display:block; font-family:var(--mono); color:var(--fg); font-size:12px}
+.cal th.today .d{color:var(--accent); font-weight:700}
+.cal th:first-child{width:44px}
+.cal td.t{font-family:var(--mono); font-size:11px; color:var(--muted); text-align:right; padding:0 4px; vertical-align:top; transform:translateY(-7px)}
+.cal tbody tr:first-child td.t{transform:translateY(1px)}
+@media (max-width:480px){.cal th:first-child{width:38px} .cal th .d{font-size:10.5px; letter-spacing:-.04em} .cal td.t{font-size:10px; padding:0 3px}}
+.cal td.c{height:18px; border-left:1px solid var(--line); padding:0; position:relative; cursor:pointer}
+.cal tr.hr td.c{border-top:1px solid var(--line)}
+.cal tr.half td.c{border-top:1px dashed color-mix(in oklab, var(--line) 60%, transparent)}
+.cal td.c.past{opacity:.35}
+.cal td.c.blocked{background-image:repeating-linear-gradient(135deg, color-mix(in oklab,var(--fixed) 22%,transparent) 0 2px, transparent 2px 7px)}
+.cal td.c.pick{box-shadow:inset 3px 0 0 var(--fg), inset -3px 0 0 var(--fg)}
+.cal td.c.pick.first{box-shadow:inset 3px 0 0 var(--fg), inset -3px 0 0 var(--fg), inset 0 3px 0 var(--fg)}
+.cal td.c.pick.last{box-shadow:inset 3px 0 0 var(--fg), inset -3px 0 0 var(--fg), inset 0 -3px 0 var(--fg)}
+.cal td.c.pick.first.last{box-shadow:inset 0 0 0 3px var(--fg)}
+.cal td.c.sel{outline:2px solid var(--accent); outline-offset:-2px}
+.legend{display:flex; flex-wrap:wrap; gap:12px; font-size:12px; color:var(--muted); align-items:center}
+.sw{display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-2px; margin-right:4px; border:1px solid var(--line)}
+.ramp{display:inline-flex; gap:1px; vertical-align:-2px}
+.ramp i{width:12px; height:12px; display:block}
+
+/* chips */
+.chip{display:inline-flex; align-items:center; gap:5px; font-size:12px; padding:2px 9px; border-radius:99px; border:1px solid var(--line); white-space:nowrap; background:var(--surface)}
+.chip.free{color:var(--free); border-color:color-mix(in oklab,var(--free) 50%,transparent)}
+.chip.flex{color:var(--flex); border-color:color-mix(in oklab,var(--flex) 50%,transparent)}
+.chip.fixed{color:var(--fixed); border-color:color-mix(in oklab,var(--fixed) 50%,transparent)}
+.chip.busy{color:var(--busy)}
+.dot{width:8px; height:8px; border-radius:50%; display:inline-block; background:currentColor}
+
+/* recommendations */
+.recs{display:flex; flex-direction:column; gap:6px; list-style:none; margin:0; padding:0}
+.rec{display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:4px 10px; align-items:center; padding:8px 10px; border:1px solid var(--line); border-radius:9px; background:var(--bg); cursor:pointer; text-align:left; width:100%}
+.rec:hover{border-color:var(--accent)}
+.rec[aria-pressed=true]{border-color:var(--fg); box-shadow:0 0 0 1px var(--fg)}
+.rec .rk{font-family:var(--mono); font-size:12px; color:var(--muted)}
+.rec .when{font-weight:700}
+.rec .why{grid-column:2 / 4; font-size:13px; color:var(--muted)}
+.tier{font-size:11px; font-weight:700; padding:1px 7px; border-radius:99px; color:var(--accent-ink)}
+.tier.t0{background:var(--free)} .tier.t1{background:var(--flex)} .tier.t2{background:var(--busy)}
+.final{display:flex; flex-direction:column; gap:8px}
+.links{display:flex; flex-wrap:wrap; gap:6px}
+.decided{border-color:var(--accent); box-shadow:0 0 0 1px var(--accent)}
+.decided .when{font-family:var(--display); font-size:22px; font-weight:900}
+
+/* people */
+.people{display:flex; flex-direction:column}
+.person{display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:6px; align-items:center; padding:7px 0; border-bottom:1px solid var(--line)}
+.person:last-child{border-bottom:0}
+.person .nm{font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.person .meta{font-size:12px; color:var(--muted)}
+.person select{font-size:12px; background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:3px 4px}
+.x{border:0; background:transparent; color:var(--muted); font-size:16px; line-height:1; padding:2px 6px}
+.x:hover{color:var(--fixed)}
+
+/* privacy */
+.levels{display:flex; flex-direction:column; gap:4px}
+.levels label{display:grid; grid-template-columns:auto minmax(0,1fr); gap:2px 8px; align-items:baseline; padding:7px 9px; border:1px solid var(--line); border-radius:8px; cursor:pointer; font-size:13px}
+.levels label:has(input:checked){border-color:var(--accent); background:color-mix(in oklab,var(--accent) 8%,transparent)}
+.levels .see{color:var(--muted); font-size:12px; grid-column:2}
+
+textarea{width:100%; min-height:70px; background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px; font-family:var(--mono); font-size:12px; word-break:break-all; resize:vertical}
+.evlist{display:flex; flex-direction:column; gap:4px; max-height:260px; overflow:auto; font-size:13px}
+.review{border-color:var(--accent); box-shadow:0 0 0 1px var(--accent)}
+.calsel{display:flex; flex-wrap:wrap; gap:6px}
+.calsel label{display:inline-flex; gap:6px; align-items:center; font-size:13px; padding:4px 10px; border:1px solid var(--line); border-radius:99px; cursor:pointer}
+.calsel label:has(input:checked){border-color:var(--accent); background:color-mix(in oklab,var(--accent) 10%,transparent)}
+.grp{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 10px; align-items:center; padding:6px 0; border-bottom:1px dashed var(--line)}
+.grp.off .ti{color:var(--muted); text-decoration:line-through}
+.grp .ti{font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.grp .tm{font-family:var(--mono); font-size:11px; color:var(--muted)}
+.grp select{font-size:13px; background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:3px 6px}
+.srcs{display:grid; grid-template-columns:1fr 1fr; gap:6px}
+.srcs .btn{padding:9px 10px}
+.note{font-size:12px; color:var(--muted); background:var(--sunk); border-radius:8px; padding:8px 10px}
+.toast{position:fixed; left:50%; bottom:calc(20px + env(safe-area-inset-bottom,0px)); transform:translateX(-50%); background:var(--fg); color:var(--bg); padding:9px 14px; border-radius:8px; font-size:13px; z-index:20; max-width:calc(100% - 32px)}
+.detail{display:flex; flex-direction:column; gap:4px; font-size:13px}
+.detail .row{display:flex; justify-content:space-between; gap:8px; align-items:center}
+details summary{cursor:pointer; font-weight:700; font-size:14px}
+details .inner{display:flex; flex-direction:column; gap:8px; margin-top:8px}
+.brush{display:flex; gap:6px; flex-wrap:wrap; align-items:center}
+.sendbox{display:flex; flex-direction:column; gap:6px; border-top:1px solid var(--line); padding-top:10px}
+.polls{display:flex; flex-direction:column; list-style:none; margin:0; padding:0}
+.polls li{display:flex; justify-content:space-between; gap:10px; align-items:center; padding:8px 0; border-bottom:1px solid var(--line)}
+.polls li:last-child{border-bottom:0}
+.polls a{font-weight:700; text-decoration:none; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0}
+ol.plain{margin:0; padding-left:1.3em; display:flex; flex-direction:column; gap:4px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important; scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+
+<!-- ============ 首頁：建立揪團 ============ -->
+<div class="wrap narrow" id="view-home" hidden>
+  <header class="top">
+    <div>
+      <h1>揪團排時間</h1>
+      <p class="sub">放進你的行事曆，只分享你願意給的那一層，幫大家找出「最少人要調整」的時間。</p>
+    </div>
+  </header>
+
+  <form class="panel" id="create" aria-labelledby="create-h">
+    <h2 id="create-h">開一個新的揪團</h2>
+    <div class="settings">
+      <div class="field wide"><label for="c-title">要約什麼</label><input id="c-title" maxlength="40" placeholder="例如：Poster 練習＋聚餐" required></div>
+      <div class="field wide"><label for="c-name">你的名字</label><input id="c-name" maxlength="20" placeholder="大家認得的稱呼" required></div>
+    </div>
+    <div class="settings">
+      <div class="field"><label for="c-start">從哪天開始找</label><input id="c-start" type="date" required></div>
+      <div class="field"><label for="c-weeks">找幾週</label><select id="c-weeks"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option></select></div>
+      <div class="field"><label for="c-ds">每天最早</label><select id="c-ds"></select></div>
+      <div class="field"><label for="c-de">每天最晚</label><select id="c-de"></select></div>
+      <div class="field"><label for="c-dur">要多久</label><select id="c-dur"><option value="30">30 分</option><option value="60">1 小時</option><option value="90" selected>1.5 小時</option><option value="120">2 小時</option><option value="180">3 小時</option><option value="240">4 小時</option></select></div>
+      <div class="field"><label for="c-wd">哪些日子</label><select id="c-wd"><option value="all">每天</option><option value="wk">只要平日</option><option value="we">只要週末</option></select></div>
+    </div>
+    <div class="bar"><span class="small muted">之後都還能改。建立後會拿到一個連結，貼到群組就能開始。</span><button class="btn primary big" type="submit" id="c-go">建立並取得連結</button></div>
+  </form>
+
+  <section class="panel" id="mine-wrap" hidden aria-labelledby="mine-h">
+    <h2 id="mine-h">這台裝置開過的揪團</h2>
+    <ul class="polls" id="mine"></ul>
+  </section>
+
+  <section class="steps" aria-label="怎麼運作">
+    <div class="step"><b>1</b><p><strong>把連結貼到群組</strong><br>大家點開就能填，不用註冊、不用裝 app。</p></div>
+    <div class="step"><b>2</b><p><strong>每個人放進自己的時間</strong><br>接 Google 日曆、用 iPhone 捷徑、匯入 .ics，或直接在格子上塗。</p></div>
+    <div class="step"><b>3</b><p><strong>自動排出推薦時段</strong><br>先排全員可以的，再排「只要一個人喬一下」的。</p></div>
+  </section>
+
+  <section class="panel">
+    <h2>你的行程別人看得到嗎？</h2>
+    <p class="small">看不到。行事曆只在你自己的裝置上讀，行程名稱不會離開裝置。送出去的只有每個時段「可以／可以喬／不行」，而且先用連結裡的密鑰加密才上傳，存放的站台只看得到亂碼。有邀請連結的人才解得開，所以連結只傳給要一起約的人。</p>
+    <p class="small"><a href="#demo">先看一個填好的示範</a></p>
+  </section>
+</div>
+
+<!-- ============ 揪團頁 ============ -->
+<div class="wrap" id="view-poll" hidden>
+  <header class="top">
+    <div style="min-width:0">
+      <p class="small"><a href="#" id="go-home">‹ 回首頁</a></p>
+      <h1 id="h-title">揪團排時間</h1>
+      <p class="sub mono" id="h-meta"></p>
+    </div>
+    <div class="actions" id="share-box">
+      <span class="chip" id="sync-chip" role="status"></span>
+      <button type="button" class="btn primary" id="share-btn">分享邀請連結</button>
+      <a class="btn" id="share-line" target="_blank" rel="noopener">傳到 LINE</a>
+    </div>
+  </header>
+
+  <div id="notices" style="display:flex;flex-direction:column;gap:8px"></div>
+
+  <section class="panel" id="loading" hidden>
+    <h2 id="loading-h">正在找這個揪團…</h2>
+    <p class="small muted" id="loading-p">正在連線到存放資料的站台。</p>
+    <div class="links"><button type="button" class="btn" id="loading-retry" hidden>再試一次</button></div>
+  </section>
+
+  <div id="poll-body" style="display:flex;flex-direction:column;gap:18px">
+    <section class="panel decided" id="decided" hidden></section>
+
+    <details class="panel" id="settings-wrap" hidden>
+      <summary>揪團設定（只有發起人能改）</summary>
+      <form class="inner" id="settings" aria-label="揪團設定">
+        <div class="settings">
+          <div class="field wide"><label for="s-title">揪團名稱</label><input id="s-title" maxlength="40"></div>
+          <div class="field"><label for="s-start">從哪天開始</label><input id="s-start" type="date"></div>
+          <div class="field"><label for="s-weeks">找幾週</label><select id="s-weeks"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></div>
+          <div class="field"><label for="s-ds">每天最早</label><select id="s-ds"></select></div>
+          <div class="field"><label for="s-de">每天最晚</label><select id="s-de"></select></div>
+          <div class="field"><label for="s-dur">要多久</label><select id="s-dur"><option value="30">30 分</option><option value="60">1 小時</option><option value="90">1.5 小時</option><option value="120">2 小時</option><option value="180">3 小時</option><option value="240">4 小時</option></select></div>
+          <div class="field"><label for="s-wd">哪些日子</label><select id="s-wd"><option value="all">每天</option><option value="wk">只要平日</option><option value="we">只要週末</option></select></div>
+        </div>
+        <p class="small muted">改日期或每天的時段後，已經回覆的人沒涵蓋到的格子會顯示「沒回報」，要請他們再送一次。</p>
+        <div class="links" id="admin-box">
+          <button type="button" class="btn" id="admin-link">複製管理連結（換裝置時用，只留給自己）</button>
+        </div>
+        <textarea id="admin-fallback" readonly hidden></textarea>
+      </form>
+    </details>
+
+    <section class="steps" id="steps" aria-label="怎麼填">
+      <div class="step"><b>1</b><p><strong>放進你的時間</strong><br>接行事曆，或切到「我的時間」直接在格子上塗。</p></div>
+      <div class="step"><b>2</b><p><strong>標出哪些「可以喬」</strong><br>匯入的行程先當「不行」。為了這次可以調的，再改成可以喬。</p></div>
+      <div class="step"><b>3</b><p><strong>按「送出我的時間」</strong><br>行程有變就改完再送一次，會直接更新。</p></div>
+    </section>
+
+    <section class="panel review" id="review" aria-labelledby="rv-h" hidden>
+      <div class="bar"><h2 id="rv-h">加入前先確認</h2><span class="small muted" id="rv-src"></span></div>
+      <p class="small muted">這一步只發生在你的裝置上。先決定每一類行程算不算忙、能不能喬；按「加入我的時間」才會生效。送出去的永遠只有可以／可以喬／不行，沒有行程名稱。</p>
+      <div id="rv-cals-wrap"><h3 style="margin-bottom:6px">要算哪些行事曆</h3><div class="calsel" id="rv-cals"></div></div>
+      <div class="brush"><span class="small muted">一次設定全部：</span>
+        <button type="button" class="btn" data-all="2">全部不行</button>
+        <button type="button" class="btn" data-all="1">全部可以喬</button>
+        <button type="button" class="btn ghost" data-all="0">全部不算</button></div>
+      <div class="evlist" id="rv-list" style="max-height:440px"></div>
+      <p class="note" id="rv-warn" hidden></p>
+      <div class="bar"><span class="small muted" id="rv-sum"></span>
+        <div style="display:flex;gap:6px"><button type="button" class="btn ghost" id="rv-cancel">取消</button><button type="button" class="btn primary" id="rv-apply">加入我的時間</button></div></div>
+    </section>
+
+    <div class="main">
+      <section class="panel" aria-label="週曆" id="cal-panel">
+        <div class="bar">
+          <div class="seg" role="group" aria-label="檢視">
+            <button type="button" id="v-group" aria-pressed="true">大家的空檔</button>
+            <button type="button" id="v-me" aria-pressed="false">我的時間</button>
+            <button type="button" id="v-pv" aria-pressed="false">別人眼中的我</button>
+          </div>
+          <div class="bar" style="gap:6px">
+            <button type="button" class="btn ghost" id="w-prev" aria-label="上一週">‹</button>
+            <span class="mono small" id="w-label"></span>
+            <button type="button" class="btn ghost" id="w-next" aria-label="下一週">›</button>
+          </div>
+        </div>
+        <div class="brush" id="brushbar" hidden>
+          <span class="small muted">在格子上拖曳塗色（手機要捲動頁面請滑格子以外的地方）：</span>
+          <div class="seg" role="group" aria-label="筆刷">
+            <button type="button" data-brush="0" aria-pressed="false"><span class="dot" style="color:var(--free)"></span> 可以</button>
+            <button type="button" data-brush="1" aria-pressed="false"><span class="dot" style="color:var(--flex)"></span> 可以喬</button>
+            <button type="button" data-brush="2" aria-pressed="true"><span class="dot" style="color:var(--fixed)"></span> 不行</button>
+            <button type="button" data-brush="-1" aria-pressed="false">擦掉塗改</button>
+          </div>
+        </div>
+        <div class="calwrap"><table class="cal" id="cal"></table></div>
+        <div class="legend" id="legend"></div>
+        <div class="detail panel" id="detail" style="background:var(--bg)" hidden></div>
+      </section>
+
+      <aside class="side">
+        <section class="panel" aria-labelledby="me-h" id="me-panel">
+          <div class="bar"><h2 id="me-h">我的時間</h2><span class="small muted" id="me-state"></span></div>
+          <div class="field"><label for="me-name">我的名字</label><input id="me-name" maxlength="20" placeholder="大家認得的稱呼"></div>
+          <div class="srcs">
+            <button type="button" class="btn primary" id="g-connect" hidden>接 Google 日曆</button>
+            <button type="button" class="btn primary" id="a-open">iPhone 行事曆</button>
+            <label class="btn" for="ics-file" style="cursor:pointer">匯入 .ics 檔</label>
+            <button type="button" class="btn" id="paint-go">直接在格子上塗</button>
+            <button type="button" class="btn" id="ics-demo" hidden>用示範行事曆試試</button>
+          </div>
+          <input id="ics-file" type="file" accept=".ics,text/calendar" multiple hidden>
+          <p class="small muted" id="ics-status"></p>
+          <details id="apple-wrap">
+            <summary>iPhone／iPad：用「捷徑」讀行事曆</summary>
+            <div class="inner">
+              <p class="small">Apple 不讓網頁直接讀行事曆，所以用 iPhone 內建的「捷徑」把接下來的行程複製起來，再回來這裡貼上。行程只在你的手機上，不經過任何伺服器。iPhone 行事曆裡同步的 Google、學校帳號也會一起讀到。</p>
+              <div class="links">
+                <a class="btn primary" id="a-get" target="_blank" rel="noopener" hidden>① 加入捷徑（只要一次）</a>
+                <a class="btn" id="a-run">執行捷徑</a>
+                <button type="button" class="btn primary" id="a-pastebtn">貼上行程</button>
+              </div>
+              <textarea id="a-paste" placeholder="如果「貼上行程」沒反應，長按這裡手動貼上，再按下面的讀取"></textarea>
+              <button type="button" class="btn" id="a-read">讀取貼上的內容</button>
+              <details id="a-build">
+                <summary>自己做這個捷徑（約 2 分鐘）</summary>
+                <ol class="plain small muted" style="margin-top:8px">
+                  <li>打開「捷徑」app，右上角「＋」新增，名稱取作 <span class="mono" id="a-name"></span>。</li>
+                  <li>加入動作「尋找行事曆行程」，條件設「開始日期」「位於接下來的」45 天。</li>
+                  <li>加入「重複每一個」，對象是上一步的行事曆行程。</li>
+                  <li>在重複裡面加入「文字」，內容依序放「重複項目」的五個屬性，中間用直線 <span class="mono">|</span> 隔開：<br><span class="mono">開始日期|結束日期|標題|為整日|行事曆</span></li>
+                  <li>在「結束重複」後面加入「合併文字」，分隔選「換行」。</li>
+                  <li>最後加入「拷貝至剪貼板」。完成後執行一次，允許它讀取行事曆。</li>
+                </ol>
+                <p class="small muted">日期用預設格式就可以。做好後按分享 →「拷貝 iCloud 連結」傳給朋友，他們就不用自己做。</p>
+              </details>
+              <p class="small muted">Mac：行事曆 app → 檔案 → 匯出，再用上面的「匯入 .ics 檔」。</p>
+            </div>
+          </details>
+          <details id="ev-wrap">
+            <summary>已加入的行程 <span class="muted small" id="ev-count"></span></summary>
+            <div class="inner">
+              <p class="small muted">同名的行程一起調整。改成「不算」等於從空檔裡拿掉。</p>
+              <div class="evlist" id="evlist"></div>
+              <button type="button" class="btn ghost" id="ics-clear">清空我匯入和塗過的時間</button>
+            </div>
+          </details>
+          <h3>分享多少給這個揪團？</h3>
+          <div class="levels" id="levels"></div>
+          <div class="sendbox" id="sendbox">
+            <button type="button" class="btn primary big" id="send-btn">送出我的時間</button>
+            <p class="small muted" id="send-note"></p>
+            <button type="button" class="btn ghost" id="withdraw-btn" hidden>收回我送出的時間</button>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="rec-h">
+          <div class="bar"><h2 id="rec-h">推薦時段</h2><span class="small muted" id="rec-sub"></span></div>
+          <ol class="recs" id="recs"></ol>
+          <div class="final" id="final" hidden></div>
+        </section>
+
+        <section class="panel" aria-labelledby="ppl-h">
+          <div class="bar"><h2 id="ppl-h">誰回覆了</h2><span class="small muted" id="ppl-sub"></span></div>
+          <div class="people" id="people"></div>
+          <p class="small muted" id="ppl-hint" hidden></p>
+        </section>
+      </aside>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="config.js"></script>
+<script src="vendor/nostr.bundle.js"></script>
+<script src="js/logic.js"></script>
+<script src="js/sync.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
